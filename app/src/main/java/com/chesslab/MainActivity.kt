@@ -82,7 +82,7 @@ private fun ChessLabScreen() {
 
     fun play(from: Square, to: Square) {
         val move = Move(from, to)
-        if (board.isMoveLegal(move)) {
+        if (board.isMoveLegal(move, true)) {
             board.doMove(move)
             moves = moves + move.toString()
             refresh++
@@ -229,7 +229,7 @@ private fun ChessLabScreen() {
                         message = "Новая партия"
                     }) { Text("Новая партия") }
                     OutlinedButton(onClick = {
-                        if (board.undoMove()) {
+                        if (moves.isNotEmpty() && board.undoMove() != null) {
                             moves = moves.dropLast(1)
                             selected = null
                             refresh++
