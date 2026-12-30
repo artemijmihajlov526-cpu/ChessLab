@@ -6,6 +6,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -19,6 +20,32 @@ import com.github.bhlangonijr.chesslib.Side
 import com.github.bhlangonijr.chesslib.Square
 import com.github.bhlangonijr.chesslib.move.Move
 
+private data class Trainer(
+    val name: String,
+    val role: String,
+    val description: String,
+    val primary: Color,
+    val background: Color,
+    val surface: Color,
+    val lightSquare: Color,
+    val darkSquare: Color
+)
+
+private val trainers = listOf(
+    Trainer("Аля", "Эмоциональный тренер", "Резко и эмоционально разбирает ошибки, но объясняет их по делу.",
+        Color(0xFFC34B61), Color(0xFF17171C), Color(0xFF29252D), Color(0xFFE5DCE0), Color(0xFF78515D)),
+    Trainer("Каоруко", "Добрый тренер", "Терпеливо объясняет идеи и помогает спокойно разбирать ошибки.",
+        Color(0xFF789BBF), Color(0xFF171A22), Color(0xFF252C3A), Color(0xFFE0E5ED), Color(0xFF536783)),
+    Trainer("Ицуки", "Строгий тренер", "Требовательный разбор без мата и без пустых оправданий.",
+        Color(0xFFD2A34E), Color(0xFF1B1718), Color(0xFF302426), Color(0xFFE9DFD0), Color(0xFF81545A)),
+    Trainer("Мику", "Нейтральный тренер", "Спокойно отмечает ошибки и последствия, не навязывая исправления.",
+        Color(0xFF7896C5), Color(0xFF151A24), Color(0xFF242D3C), Color(0xFFE0E6EF), Color(0xFF526B91)),
+    Trainer("Марин", "Прямолинейный тренер", "Говорит прямо и коротко, без лишней дипломатии.",
+        Color(0xFFE49AB5), Color(0xFF21191B), Color(0xFF35262B), Color(0xFFECE0D5), Color(0xFF9B6877)),
+    Trainer("L", "Объективный аналитик", "Разбирает варианты, объясняет ошибки и показывает оценку позиции.",
+        Color(0xFF7189A8), Color(0xFF17191E), Color(0xFF292D35), Color(0xFFD5D9DF), Color(0xFF526171))
+)
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -29,40 +56,93 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun ChessLabScreen() {
     val board = remember { Board() }
-    var position by remember { mutableIntStateOf(0) }
+    var refresh by remember { mutableIntStateOf(0) }
     var selected by remember { mutableStateOf<Square?>(null) }
     var message by remember { mutableStateOf("Белые начинают") }
     var moves by remember { mutableStateOf(listOf<String>()) }
+    var trainerIndex by remember { mutableIntStateOf(5) }
+    var trainerMenu by remember { mutableStateOf(false) }
+    val trainer = trainers[trainerIndex]
 
     fun play(from: Square, to: Square) {
         val move = Move(from, to)
         if (board.isMoveLegal(move)) {
             board.doMove(move)
             moves = moves + move.toString()
-            position++
+            refresh++
             message = when {
-                board.isMated -> "Мат!"
+                board.isMated -> "Мат"
                 board.isDraw -> "Ничья"
+                board.isKingAttacked -> "Шах"
                 else -> "Ход принят"
             }
         } else {
-            message = "Так ходить нельзя"
+            message = "Нелегальный ход"
         }
         selected = null
     }
 
-    MaterialTheme(colorScheme = darkColorScheme()) {
-        Scaffold(containerColor = Color(0xFF10131B)) { padding ->
+    MaterialTheme(
+        colorScheme = darkColorScheme(
+            primary = trainer.primary,
+            secondary = trainer.lightSquare,
+            background = trainer.background,
+            surface = trainer.surface,
+            onPrimary = Color(0xFF101114),
+            onBackground = Color(0xFFE6E7EA),
+            onSurface = Color(0xFFE6E7EA)
+        )
+    ) {
+        Scaffold(containerColor = trainer.background) { padding ->
             Column(
                 modifier = Modifier.fillMaxSize().padding(padding).padding(14.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text("ChessLab", style = MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.Bold, color = Color.White)
-                Text("Первая рабочая шахматная основа", color = Color.LightGray)
+                Text("Твой шахматный тренажёр", color = Color.LightGray)
                 Spacer(Modifier.height(12.dp))
-                Text(message, color = Color.White)
-                Spacer(Modifier.height(10.dp))
+
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = trainer.surface),
+                    shape = RoundedCornerShape(22.dp)
+                ) {
+                    Column(Modifier.padding(14.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Тренер: ${trainer.name}", fontWeight = FontWeight.Bold,
+                                    style = MaterialTheme.typography.titleLarge, color = Color.White)
+                                Text(trainer.role, color = trainer.primary,
+                                    style = MaterialTheme.typography.labelLarge)
+                            }
+                            Box {
+                                OutlinedButton(onClick = { trainerMenu = true }) {
+                                    Text("Сменить")
+                                }
+                                DropdownMenu(expanded = trainerMenu,
+                                    onDismissRequest = { trainerMenu = false }) {
+                                    trainers.forEachIndexed { index, item ->
+                                        DropdownMenuItem(
+                                            text = { Text("${item.name} · ${item.role}") },
+                                            onClick = {
+                                                trainerIndex = index
+                                                trainerMenu = false
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Text(trainer.description, color = Color(0xFFCFD2D8),
+                            style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+
+                Spacer(Modifier.height(12.dp))
+                Text(message, color = trainer.primary, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(8.dp))
 
                 for (rank in 7 downTo 0) {
                     Row(Modifier.fillMaxWidth()) {
@@ -70,29 +150,44 @@ private fun ChessLabScreen() {
                             val square = Square.values()[rank * 8 + file]
                             val piece = board.getPiece(square)
                             val isLight = (rank + file) % 2 == 1
+                            val isSelected = selected == square
                             Box(
                                 modifier = Modifier.weight(1f).aspectRatio(1f)
                                     .background(
-                                        if (selected == square) Color(0xFFE7C65B)
-                                        else if (isLight) Color(0xFFE8DDC8)
-                                        else Color(0xFF718A78)
+                                        if (isSelected) trainer.primary
+                                        else if (isLight) trainer.lightSquare
+                                        else trainer.darkSquare
                                     )
                                     .clickable {
+                                        val pieceSide = when {
+                                            piece.name.startsWith("WHITE") -> Side.WHITE
+                                            piece.name.startsWith("BLACK") -> Side.BLACK
+                                            else -> null
+                                        }
                                         if (selected == null) {
-                                            val pieceSide = if (piece.name.startsWith("WHITE")) Side.WHITE
-                                                else if (piece.name.startsWith("BLACK")) Side.BLACK else null
-                                            if (pieceSide == board.getSideToMove()) selected = square
+                                            if (pieceSide == board.getSideToMove()) {
+                                                selected = square
+                                                message = "Выбрана клетка ${square.name}"
+                                            }
                                         } else {
                                             val from = selected!!
-                                            if (from == square) selected = null else play(from, square)
+                                            if (from == square) {
+                                                selected = null
+                                            } else if (pieceSide == board.getSideToMove()) {
+                                                selected = square
+                                            } else {
+                                                play(from, square)
+                                            }
                                         }
                                     },
                                 contentAlignment = Alignment.Center
                             ) {
-                                Text(pieceSymbol(piece),
+                                Text(
+                                    pieceSymbol(piece),
                                     style = MaterialTheme.typography.headlineMedium,
                                     color = if (piece.name.startsWith("WHITE")) Color.White
-                                        else Color(0xFF20242C))
+                                        else Color(0xFF20242C)
+                                )
                             }
                         }
                     }
@@ -104,24 +199,36 @@ private fun ChessLabScreen() {
                         board.loadFromFen(Board().fen)
                         moves = emptyList()
                         selected = null
-                        position++
+                        refresh++
                         message = "Новая партия"
                     }) { Text("Новая партия") }
                     OutlinedButton(onClick = {
                         if (board.undoMove()) {
                             moves = moves.dropLast(1)
-                            position++
+                            selected = null
+                            refresh++
                             message = "Ход отменён"
+                        } else {
+                            message = "Пока нечего отменять"
                         }
                     }) { Text("Отменить") }
                 }
+
                 Spacer(Modifier.height(12.dp))
                 Text("История ходов", color = Color.White, fontWeight = FontWeight.Bold)
-                Text(if (moves.isEmpty()) "Пока ходов нет" else moves.joinToString("  "),
-                    color = Color.LightGray)
+                Text(if (moves.isEmpty()) "Пока ходов нет" else moves.chunked(2)
+                    .mapIndexed { index, pair -> "${index + 1}. " + pair.joinToString(" ") }
+                    .joinToString("   "), color = Color.LightGray)
+
                 Spacer(Modifier.height(8.dp))
-                Text("Следующий этап: предварительные цепочки ходов и Stockfish.",
-                    color = Color(0xFFB8C9FF), style = MaterialTheme.typography.bodySmall)
+                Text(
+                    if (trainer.name == "L")
+                        "Режим L: объективный анализ будет подключён вместе со Stockfish."
+                    else
+                        "Комментарии тренера появятся после подключения шахматного анализа и ИИ.",
+                    color = trainer.primary,
+                    style = MaterialTheme.typography.bodySmall
+                )
             }
         }
     }
