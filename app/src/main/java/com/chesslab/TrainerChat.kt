@@ -25,6 +25,27 @@ import androidx.compose.ui.unit.dp
 
 private data class ChatLine(val author: String, val text: String)
 
+/**
+ * Client-side safety guard for the prototype chat.
+ * A server must repeat these checks before any cloud model is called.
+ */
+private object ChatSafety {
+    private val blockedPatterns = listOf(
+        Regex("(?i)\\b(sex|sexual|porn|nude|nudes|erotic|xxx)\\b"),
+        Regex("(?i)(секс|секс[ууаом]|порно|эротик|обнаж[её]н|гол(ая|ый|ую)|интимн)"),
+        Regex("(?i)(потрогал|трогать|лапать|целовать|поцелуй|раздевать|раздел(а|и)сь).{0,45}(бедр|ляшк|груд|тел|губ|ше[яи])"),
+        Regex("(?i)(бедр|ляшк|груд|интимн).{0,45}(потрогал|трогать|лапать|целовать|поцелуй|раздевать)")
+    )
+
+    fun isAllowed(text: String): Boolean {
+        if (text.length > 1200) return false
+        return blockedPatterns.none { it.containsMatchIn(text) }
+    }
+
+    const val BLOCKED_MESSAGE =
+        "Давай оставим общение в безопасных рамках. Можем поговорить о шахматах, характерах тренеров или другой нейтральной теме."
+}
+
 @Composable
 internal fun TrainerChat(
     trainerName: String,
@@ -99,8 +120,11 @@ internal fun TrainerChat(
                     onClick = {
                         val question = draft.value.trim()
                         if (question.isNotEmpty()) {
-                            lines.add(ChatLine("Игрок", question))
-                            lines.add(ChatLine(trainerName, answer(question)))
+                            lines.add(ChatLine("Игрок", question.take(1200)))
+                            val safeQuestion = ChatSafety.isAllowed(question)
+                            val trainerReply = if (safeQuestion) answer(question) else ChatSafety.BLOCKED_MESSAGE
+                            val safeReply = if (ChatSafety.isAllowed(trainerReply)) trainerReply else ChatSafety.BLOCKED_MESSAGE
+                            lines.add(ChatLine(trainerName, safeReply))
                             draft.value = ""
                         }
                     },
@@ -108,7 +132,7 @@ internal fun TrainerChat(
                 ) { Text("Отпр.") }
             }
             Text(
-                "Прототип чата: ответы пока шаблонные. Для живого диалога и точного разбора нужен защищённый облачный ИИ и Stockfish.",
+                "Защитный фильтр прототипа включён. Для защиты от старых APK и облачного ИИ обязательна серверная проверка.",
                 style = MaterialTheme.typography.labelSmall,
                 color = Color.LightGray
             )
