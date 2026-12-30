@@ -40,8 +40,10 @@ private val trainers = listOf(
         Color(0xFFD2A34E), Color(0xFF1B1718), Color(0xFF302426), Color(0xFFE9DFD0), Color(0xFF81545A)),
     Trainer("Мику", "Нейтральный тренер", "Спокойно отмечает ошибки и последствия, не навязывая исправления.",
         Color(0xFF7896C5), Color(0xFF151A24), Color(0xFF242D3C), Color(0xFFE0E6EF), Color(0xFF526B91)),
-    Trainer("Марин", "Прямолинейный тренер", "Говорит прямо и коротко, без лишней дипломатии.",
+    Trainer("Марин", "Свободный тренер", "Непринуждённая, эмоциональная и увлечённая. Любит красивые комбинации и нестандартные идеи.",
         Color(0xFFE49AB5), Color(0xFF21191B), Color(0xFF35262B), Color(0xFFECE0D5), Color(0xFF9B6877)),
+    Trainer("Лайт Ягами", "Жёсткий стратег", "Самоуверенный и расчётливый. Любит позиционные провокации и многоходовые ловушки, но играет по правилам.",
+        Color(0xFFB94B4B), Color(0xFF1B1718), Color(0xFF302426), Color(0xFFE9DFD0), Color(0xFF75474D)),
     Trainer("L", "Объективный аналитик", "Разбирает варианты, объясняет ошибки и показывает оценку позиции.",
         Color(0xFF7189A8), Color(0xFF17191E), Color(0xFF292D35), Color(0xFFD5D9DF), Color(0xFF526171))
 )
@@ -219,6 +221,17 @@ private fun ChessLabScreen() {
                 Text(if (moves.isEmpty()) "Пока ходов нет" else moves.chunked(2)
                     .mapIndexed { index, pair -> "${index + 1}. " + pair.joinToString(" ") }
                     .joinToString("   "), color = Color.LightGray)
+
+                Spacer(Modifier.height(14.dp))
+                TrainerChat(
+                    trainerName = trainer.name,
+                    trainerRole = trainer.role,
+                    fen = board.fen,
+                    moveHistory = moves,
+                    isObjective = trainer.name == "L",
+                    accent = trainer.primary,
+                    panel = trainer.surface
+                )
 
                 Spacer(Modifier.height(8.dp))
                 Text(
