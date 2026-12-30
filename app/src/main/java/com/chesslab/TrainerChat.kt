@@ -1,51 +1,33 @@
 package com.chesslab
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
 private data class ChatLine(val author: String, val text: String)
 
-/**
- * Client-side safety guard for the prototype chat.
- * A server must repeat these checks before any cloud model is called.
- */
 private object ChatSafety {
     private val blockedPatterns = listOf(
         Regex("(?i)\\b(sex|sexual|porn|nude|nudes|erotic|xxx)\\b"),
         Regex("(?i)(секс|секс[ууаом]|порно|эротик|обнаж[её]н|гол(ая|ый|ую)|интимн)"),
         Regex("(?i)(потрогал|трогать|лапать|целовать|поцелуй|раздевать|раздел(а|и)сь).{0,45}(бедр|ляшк|груд|тел|губ|ше[яи])"),
-        Regex("(?i)(бедр|ляшк|груд|интимн).{0,45}(потрогал|трогать|лапать|целовать|поцелуй|раздевать)")
-        // Block stage directions, not ordinary descriptions or stories in conversation.
+        Regex("(?i)(бедр|ляшк|груд|интимн).{0,45}(потрогал|трогать|лапать|целовать|поцелуй|раздевать)"),
         Regex("(?is)[*_~]\\s*(?:помахал|махнул|улыбнул|подмигнул|посмотрел|обнял|прикоснул|потрогал|сел|встал|подош[её]л|отвернул|наклонил|вздохнул|засмеял|покраснел|пожал плеч|кивнул|погладил|шепнул|прошептал)[^\\n]{0,140}?[*_~]"),
         Regex("(?i)\\(\\s*(?:помахал рукой|махнул рукой|улыбнул(?:ся|ась)|подмигнул(?:а|и)?|кивнул(?:а|и)?|пожал плечами|сел рядом|подош[её]л ближе|обнял(?:а|и)?|прикоснул(?:ся|ась))\\s*\\)")
-
     )
-
-    fun isAllowed(text: String): Boolean {
-        if (text.length > 1200) return false
-        return blockedPatterns.none { it.containsMatchIn(text) }
-    }
-
+    fun isAllowed(text: String): Boolean =
+        text.length <= 1200 && blockedPatterns.none { it.containsMatchIn(text) }
     const val BLOCKED_MESSAGE =
         "Давай оставим общение в безопасных рамках. Можем поговорить о шахматах, характерах тренеров или другой нейтральной теме."
 }
@@ -63,7 +45,12 @@ internal fun TrainerChat(
     val lines = remember(trainerName) {
         mutableStateListOf(ChatLine(trainerName, "Я на связи. Можешь спросить о ходе, позиции или шахматной идее."))
     }
-    val draft = remember { mutableStateOf("") }
+    val draft = remember(trainerName) { mutableStateOf("") }
+    val listState = rememberLazyListState()
+
+    LaunchedEffect(lines.size) {
+        if (lines.isNotEmpty()) listState.animateScrollToItem(lines.lastIndex)
+    }
 
     fun answer(question: String): String {
         val q = question.lowercase()
@@ -93,50 +80,107 @@ internal fun TrainerChat(
         }
     }
 
+    fun sendMessage() {
+        val question = draft.value.trim()
+        if (question.isNotEmpty()) {
+            lines.add(ChatLine("Игрок", question.take(1200)))
+            val reply = if (ChatSafety.isAllowed(question)) answer(question) else ChatSafety.BLOCKED_MESSAGE
+            lines.add(ChatLine(trainerName,
+                if (ChatSafety.isAllowed(reply)) reply else ChatSafety.BLOCKED_MESSAGE))
+            draft.value = ""
+        }
+    }
+
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = panel),
-        shape = RoundedCornerShape(18.dp)
+        shape = RoundedCornerShape(22.dp)
     ) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Чат с $trainerName", style = MaterialTheme.typography.titleMedium, color = accent)
-            Text(trainerRole, style = MaterialTheme.typography.labelSmall, color = Color.LightGray)
-            LazyColumn(
-                modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp, max = 190.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                items(lines) { line ->
-                    Text(
-                        (if (line.author == "Игрок") "Ты: " else "${line.author}: ") + line.text,
-                        color = if (line.author == "Игрок") Color(0xFFB9C8DD) else Color.White
-                    )
+                Box(
+                    modifier = Modifier.size(42.dp).background(accent, CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(trainerName.take(1), color = Color.White,
+                        fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge)
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(trainerName, color = Color.White, fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.titleMedium)
+                    Text(trainerRole, color = accent, style = MaterialTheme.typography.labelSmall)
+                }
+                Surface(color = accent.copy(alpha = 0.16f), shape = CircleShape) {
+                    Text("ЧАТ", modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                        color = accent, style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold)
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 170.dp, max = 300.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                items(lines) { line ->
+                    val isPlayer = line.author == "Игрок"
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = if (isPlayer) Arrangement.End else Arrangement.Start
+                    ) {
+                        Column(
+                            modifier = Modifier.widthIn(max = 290.dp)
+                                .background(
+                                    if (isPlayer) accent.copy(alpha = 0.22f) else Color(0xFF383B45),
+                                    RoundedCornerShape(
+                                        topStart = 16.dp, topEnd = 16.dp,
+                                        bottomStart = if (isPlayer) 16.dp else 4.dp,
+                                        bottomEnd = if (isPlayer) 4.dp else 16.dp
+                                    )
+                                )
+                                .padding(horizontal = 12.dp, vertical = 9.dp)
+                        ) {
+                            Text(if (isPlayer) "Ты" else trainerName,
+                                color = if (isPlayer) accent else Color(0xFFD6D9E0),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold)
+                            Spacer(Modifier.height(3.dp))
+                            Text(line.text, color = Color.White,
+                                style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 OutlinedTextField(
                     value = draft.value,
                     onValueChange = { draft.value = it },
                     modifier = Modifier.weight(1f),
-                    placeholder = { Text("Спросить тренера…") },
-                    maxLines = 3
+                    placeholder = { Text("Написать сообщение…") },
+                    shape = RoundedCornerShape(18.dp),
+                    maxLines = 4
                 )
                 Button(
-                    onClick = {
-                        val question = draft.value.trim()
-                        if (question.isNotEmpty()) {
-                            lines.add(ChatLine("Игрок", question.take(1200)))
-                            val safeQuestion = ChatSafety.isAllowed(question)
-                            val trainerReply = if (safeQuestion) answer(question) else ChatSafety.BLOCKED_MESSAGE
-                            val safeReply = if (ChatSafety.isAllowed(trainerReply)) trainerReply else ChatSafety.BLOCKED_MESSAGE
-                            lines.add(ChatLine(trainerName, safeReply))
-                            draft.value = ""
-                        }
-                    },
-                    enabled = draft.value.isNotBlank()
-                ) { Text("Отпр.") }
+                    onClick = { sendMessage() },
+                    enabled = draft.value.isNotBlank(),
+                    modifier = Modifier.padding(bottom = 4.dp),
+                    shape = RoundedCornerShape(16.dp)
+                ) { Text("➤") }
             }
             Text(
-                "Защитный фильтр прототипа включён. Для защиты от старых APK и облачного ИИ обязательна серверная проверка.",
+                "Чат работает в демонстрационном режиме: облачная нейросеть пока не подключена.",
                 style = MaterialTheme.typography.labelSmall,
                 color = Color.LightGray
             )
