@@ -11,6 +11,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -30,24 +31,26 @@ private data class Trainer(
     val background: Color,
     val surface: Color,
     val lightSquare: Color,
-    val darkSquare: Color
+    val darkSquare: Color,
+    val startingRating: Int = 800,
+    val maximumRating: Int = 0
 )
 
 private val trainers = listOf(
     Trainer("Аля", "Эмоциональный тренер", "Резко и эмоционально разбирает ошибки, но объясняет их по делу.",
-        Color(0xFFC34B61), Color(0xFF17171C), Color(0xFF29252D), Color(0xFFE5DCE0), Color(0xFF78515D)),
+        Color(0xFFC34B61), Color(0xFF17171C), Color(0xFF29252D), Color(0xFFE5DCE0), Color(0xFF78515D), 800, 1400),
     Trainer("Каоруко", "Добрый тренер", "Терпеливо объясняет идеи и помогает спокойно разбирать ошибки.",
-        Color(0xFF789BBF), Color(0xFF171A22), Color(0xFF252C3A), Color(0xFFE0E5ED), Color(0xFF536783)),
+        Color(0xFF789BBF), Color(0xFF171A22), Color(0xFF252C3A), Color(0xFFE0E5ED), Color(0xFF536783), 800, 1600),
     Trainer("Ицуки", "Строгий тренер", "Требовательный разбор без мата и без пустых оправданий.",
-        Color(0xFFD2A34E), Color(0xFF1B1718), Color(0xFF302426), Color(0xFFE9DFD0), Color(0xFF81545A)),
+        Color(0xFFD2A34E), Color(0xFF1B1718), Color(0xFF302426), Color(0xFFE9DFD0), Color(0xFF81545A), 900, 1900),
     Trainer("Мику", "Нейтральный тренер", "Спокойно отмечает ошибки и последствия, не навязывая исправления.",
-        Color(0xFF7896C5), Color(0xFF151A24), Color(0xFF242D3C), Color(0xFFE0E6EF), Color(0xFF526B91)),
+        Color(0xFF7896C5), Color(0xFF151A24), Color(0xFF242D3C), Color(0xFFE0E6EF), Color(0xFF526B91), 900, 2100),
     Trainer("Марин", "Свободный тренер", "Непринуждённая, эмоциональная и увлечённая. Любит красивые комбинации и нестандартные идеи.",
-        Color(0xFFE49AB5), Color(0xFF21191B), Color(0xFF35262B), Color(0xFFECE0D5), Color(0xFF9B6877)),
+        Color(0xFFE49AB5), Color(0xFF21191B), Color(0xFF35262B), Color(0xFFECE0D5), Color(0xFF9B6877), 800, 2300),
     Trainer("Лайт Ягами", "Жёсткий стратег", "Самоуверенный и расчётливый. Любит позиционные провокации и многоходовые ловушки, но играет по правилам.",
-        Color(0xFFB94B4B), Color(0xFF1B1718), Color(0xFF302426), Color(0xFFE9DFD0), Color(0xFF75474D)),
+        Color(0xFFB94B4B), Color(0xFF1B1718), Color(0xFF302426), Color(0xFFE9DFD0), Color(0xFF75474D), 1100, 2600),
     Trainer("L", "Объективный аналитик", "Разбирает варианты, объясняет ошибки и показывает оценку позиции.",
-        Color(0xFF7189A8), Color(0xFF17191E), Color(0xFF292D35), Color(0xFFD5D9DF), Color(0xFF526171))
+        Color(0xFF7189A8), Color(0xFF17191E), Color(0xFF292D35), Color(0xFFD5D9DF), Color(0xFF526171), 0, 0)
 )
 
 class MainActivity : ComponentActivity() {
@@ -67,6 +70,15 @@ private fun ChessLabScreen() {
     var trainerIndex by remember { mutableIntStateOf(5) }
     var trainerMenu by remember { mutableStateOf(false) }
     val trainer = trainers[trainerIndex]
+    val context = LocalContext.current
+    val ratingPrefs = remember { context.getSharedPreferences("trainer_ratings", MODE_PRIVATE) }
+    val trainerRatings = remember {
+        mutableStateListOf<Int>().apply {
+            trainers.forEachIndexed { index, item ->
+                add(if (item.maximumRating == 0) 0 else ratingPrefs.getInt("rating_$index", item.startingRating))
+            }
+        }
+    }
 
     fun play(from: Square, to: Square) {
         val move = Move(from, to)
@@ -141,6 +153,16 @@ private fun ChessLabScreen() {
                         Spacer(Modifier.height(6.dp))
                         Text(trainer.description, color = Color(0xFFCFD2D8),
                             style = MaterialTheme.typography.bodyMedium)
+                        Spacer(Modifier.height(8.dp))
+                        if (trainer.maximumRating > 0) {
+                            Text("Текущая сила: ${trainerRatings[trainerIndex]} · потолок ${trainer.maximumRating}",
+                                color = trainer.primary, fontWeight = FontWeight.SemiBold)
+                            Text("Рейтинг будет меняться постепенно по результатам завершённых партий.",
+                                color = Color.LightGray, style = MaterialTheme.typography.bodySmall)
+                        } else {
+                            Text("Режим анализа · без рейтинга соперника", color = trainer.primary,
+                                fontWeight = FontWeight.SemiBold)
+                        }
                     }
                 }
 
