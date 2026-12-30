@@ -71,7 +71,7 @@ private fun ChessLabScreen() {
     var trainerMenu by remember { mutableStateOf(false) }
     val trainer = trainers[trainerIndex]
     val context = LocalContext.current
-    val ratingPrefs = remember { context.getSharedPreferences("trainer_ratings", MODE_PRIVATE) }
+    val ratingPrefs = remember { context.getSharedPreferences("trainer_ratings", android.content.Context.MODE_PRIVATE) }
     val trainerRatings = remember {
         mutableStateListOf<Int>().apply {
             trainers.forEachIndexed { index, item ->
