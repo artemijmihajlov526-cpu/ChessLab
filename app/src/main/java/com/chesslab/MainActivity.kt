@@ -66,6 +66,7 @@ private fun ChessLabScreen() {
     var refresh by remember { mutableIntStateOf(0) }
     var selected by remember { mutableStateOf<Square?>(null) }
     var message by remember { mutableStateOf("Белые начинают") }
+    var gameOver by remember { mutableStateOf(false) }
     var moves by remember { mutableStateOf(listOf<String>()) }
     var trainerIndex by remember { mutableIntStateOf(5) }
     var trainerMenu by remember { mutableStateOf(false) }
@@ -81,14 +82,23 @@ private fun ChessLabScreen() {
     }
 
     fun play(from: Square, to: Square) {
+        if (gameOver) {
+            message = "Партия завершена. Начни новую игру."
+            selected = null
+            return
+        }
         val move = Move(from, to)
-        if (board.isMoveLegal(move, true)) {
+        val targetPiece = board.getPiece(to)
+        if (targetPiece == Piece.WHITE_KING || targetPiece == Piece.BLACK_KING) {
+            message = "Короля не берут: шахматная партия заканчивается матом."
+        } else if (board.isMoveLegal(move, true)) {
             board.doMove(move)
             moves = moves + move.toString()
             refresh++
+            gameOver = board.isMated || board.isDraw
             message = when {
-                board.isMated -> "Мат"
-                board.isDraw -> "Ничья"
+                board.isMated -> "Мат! Партия завершена."
+                board.isDraw -> "Ничья. Партия завершена."
                 board.isKingAttacked -> "Шах"
                 else -> "Ход принят"
             }
@@ -224,6 +234,7 @@ private fun ChessLabScreen() {
                     Button(onClick = {
                         board.loadFromFen(Board().fen)
                         moves = emptyList()
+                        gameOver = false
                         selected = null
                         refresh++
                         message = "Новая партия"
@@ -231,6 +242,7 @@ private fun ChessLabScreen() {
                     OutlinedButton(onClick = {
                         if (moves.isNotEmpty() && board.undoMove() != null) {
                             moves = moves.dropLast(1)
+                            gameOver = board.isMated || board.isDraw
                             selected = null
                             refresh++
                             message = "Ход отменён"
