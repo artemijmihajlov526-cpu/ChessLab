@@ -12,14 +12,12 @@ android {
         targetSdk = 35
         versionCode = 6
         versionName = "0.8.0"
+        buildConfigField("String", "QWEN_PROXY_URL", "\"\"")
+        buildConfigField("String", "APP_ACCESS_TOKEN", "\"\"")
     }
     buildFeatures {
         compose = true
         buildConfig = true
-    }
-    defaultConfig {
-        buildConfigField("String", "QWEN_PROXY_URL", "\"\"")
-        buildConfigField("String", "APP_ACCESS_TOKEN", "\"\"")
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
