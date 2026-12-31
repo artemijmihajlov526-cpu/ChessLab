@@ -106,7 +106,7 @@ internal fun TrainerChat(
         scope.launch {
             try {
                 val reply = QwenChatClient.send(trainerName, fen, moveHistory, history)
-                lines.add(ChatLine(trainerName, if (ChatSafety.isAllowed(reply)) reply else ChatSafety.BLOCKED_MESSAGE))
+                lines.add(ChatLine(trainerName, if (ChatSafety.isAllowed(reply.take(1200))) reply.take(1200) else ChatSafety.BLOCKED_MESSAGE))
                 chatStatus = "Подключено · Qwen"
             } catch (error: Exception) {
                 val reason = error.message ?: "попробуй позже"
