@@ -14,7 +14,7 @@ internal object QwenChatClient {
         val history = JSONArray()
         messages.takeLast(8).forEach { (role, content) -> history.put(JSONObject().put("role", role).put("content", content.take(1200))) }
         val body = JSONObject().put("trainer", trainer).put("fen", fen).put("moves", JSONArray(moves.takeLast(80))).put("messages", history)
-        val connection = URL(endpoint.trimEnd("/") + "/chat").openConnection() as HttpURLConnection
+        val connection = URL(endpoint.trimEnd('/') + "/chat").openConnection() as HttpURLConnection
         try {
             connection.requestMethod = "POST"
             connection.connectTimeout = 10000
