@@ -1,5 +1,7 @@
 package com.chesslab
 
+import android.content.Intent
+
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -173,6 +175,10 @@ private fun ChessLabScreen() {
                 Text("ChessLab", style = MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.Bold, color = Color.White)
                 Text("Твой шахматный тренажёр", color = Color.LightGray)
+                Spacer(Modifier.height(8.dp))
+                OutlinedButton(onClick = {
+                    context.startActivity(Intent(context, MiniAiActivity::class.java))
+                }) { Text("Mini AI · лаборатория") }
                 Spacer(Modifier.height(12.dp))
 
                 Card(
