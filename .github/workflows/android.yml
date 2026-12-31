@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [ "main" ]
   push:
-    branches: [ "main" ]
+    branches: [ "main", "feature/0.8.0-cloudflare-proxy" ]
 jobs:
   build:
     runs-on: ubuntu-latest
