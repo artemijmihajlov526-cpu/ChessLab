@@ -17,8 +17,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.github.bhlangonijr.chesslib.Board
 import com.github.bhlangonijr.chesslib.Piece
 import com.github.bhlangonijr.chesslib.Side
@@ -268,9 +272,18 @@ private fun ChessLabScreen() {
                             ) {
                                 Text(
                                     pieceSymbol(piece),
-                                    style = MaterialTheme.typography.headlineMedium,
-                                    color = if (piece.name.startsWith("WHITE")) Color.White
-                                        else Color(0xFF20242C)
+                                    style = TextStyle(
+                                        fontSize = 36.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        shadow = Shadow(
+                                            color = if (piece.name.startsWith("WHITE")) Color(0xFF24242A)
+                                                else Color(0xFFF5F3EC),
+                                            offset = Offset(1.5f, 2f),
+                                            blurRadius = 2.5f
+                                        )
+                                    ),
+                                    color = if (piece.name.startsWith("WHITE")) Color(0xFFFFFEFA)
+                                        else Color(0xFF171A20)
                                 )
                             }
                         }
@@ -317,8 +330,13 @@ private fun ChessLabScreen() {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 pendingPromotion.forEach { candidate ->
                                     TextButton(onClick = { finishMove(candidate) }) {
-                                        Text(pieceSymbol(candidate.promotion),
-                                            style = MaterialTheme.typography.headlineMedium)
+                                        Text(
+                                            pieceSymbol(candidate.promotion),
+                                            style = TextStyle(
+                                                fontSize = 36.sp,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        )
                                     }
                                 }
                             }
