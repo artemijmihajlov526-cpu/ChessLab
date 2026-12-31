@@ -279,7 +279,7 @@ private fun ChessLabScreen() {
 
                 Spacer(Modifier.height(12.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = {
+                    Button(enabled = !computerThinking, onClick = {
                         board.loadFromFen(Board().fen)
                         moves = emptyList()
                         gameOver = false
