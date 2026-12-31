@@ -1,7 +1,6 @@
 package com.chesslab
 
 import com.github.bhlangonijr.chesslib.Board
-import com.github.bhlangonijr.chesslib.Side
 import com.github.bhlangonijr.chesslib.move.Move
 import com.github.bhlangonijr.chesslib.move.MoveList
 import com.github.bhlangonijr.chesslib.pgn.PgnHolder
@@ -23,7 +22,7 @@ internal object PgnCodec {
 
     fun importSingleGame(pgn: String): ImportedGame {
         require(pgn.isNotBlank()) { "PGN-файл пуст." }
-        val holder = PgnHolder()
+        val holder = PgnHolder(null)
         holder.loadPgn(pgn)
         val game = holder.games.firstOrNull()
             ?: throw IllegalArgumentException("В PGN не найдена партия.")
