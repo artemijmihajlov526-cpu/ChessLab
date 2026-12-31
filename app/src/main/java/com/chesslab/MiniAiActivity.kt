@@ -9,20 +9,28 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -32,6 +40,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import io.aatricks.llmedge.LLMEdge
+import io.aatricks.llmedge.model.ModelSpec
+import io.aatricks.llmedge.text.ChatSession
+import io.aatricks.llmedge.text.ConversationWindow
+import io.aatricks.llmedge.text.TextModelOptions
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -40,12 +53,29 @@ import java.io.File
 class MiniAiActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { MiniAiScreen() }
+        val currentFen = intent.getStringExtra(EXTRA_FEN).orEmpty()
+        setContent { MiniAiScreen(currentFen) }
+    }
+
+    companion object {
+        const val EXTRA_FEN = "com.chesslab.extra.CURRENT_FEN"
     }
 }
 
+private data class TrainerProfile(val name: String, val instructions: String)
+
+private val trainerProfiles = listOf(
+    TrainerProfile("Аля", "Ты эмоциональная, но заботливая шахматная наставница. Говори живо и прямо, отмечай ошибки без унижения."),
+    TrainerProfile("Каоруко", "Ты терпеливая и доброжелательная шахматная наставница. Объясняй спокойно, небольшими шагами."),
+    TrainerProfile("Ицуки", "Ты строгая шахматная наставница. Будь требовательной, точной и конструктивной, без оскорблений."),
+    TrainerProfile("Мику", "Ты спокойная и нейтральная шахматная наставница. Разбирай позицию объективно и ясно."),
+    TrainerProfile("Марин", "Ты энергичная и увлечённая шахматная наставница. Люби красивые идеи, но объясняй их понятно."),
+    TrainerProfile("Лайт", "Ты самоуверенный и расчётливый шахматный стратег. Рассуждай хладнокровно, не выдавай догадки за точный анализ."),
+    TrainerProfile("L", "Ты сдержанный и объективный аналитик. Разделяй факты, гипотезы и варианты, не делай эмоциональных выводов.")
+)
+
 @Composable
-private fun MiniAiScreen() {
+private fun MiniAiScreen(currentFen: String) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val modelFile = remember { File(context.filesDir, "models/qwen2.5-1.5b-instruct-q4_k_m.gguf") }
@@ -53,7 +83,21 @@ private fun MiniAiScreen() {
     var modelSize by remember { mutableStateOf(if (modelReady) modelFile.length() else 0L) }
     var busy by remember { mutableStateOf(false) }
     var status by remember {
-        mutableStateOf(if (modelReady) "Файл модели найден в памяти приложения." else "Модель ещё не импортирована.")
+        mutableStateOf(if (modelReady) "Файл модели найден. Движок готовится при первом сообщении." else "Модель ещё не импортирована.")
+    }
+    var edge by remember { mutableStateOf<LLMEdge?>(null) }
+    var chatSession by remember { mutableStateOf<ChatSession?>(null) }
+    var trainerIndex by remember { mutableStateOf(5) }
+    var trainerMenu by remember { mutableStateOf(false) }
+    var userInput by remember { mutableStateOf("") }
+    val messages = remember { mutableStateListOf<Pair<String, String>>() }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            runCatching { edge?.close() }
+            edge = null
+            chatSession = null
+        }
     }
 
     val picker = rememberLauncherForActivityResult(
@@ -92,12 +136,66 @@ private fun MiniAiScreen() {
                     }
                     modelSize = copiedSize
                     modelReady = true
-                    status = "Модель импортирована. Следующий этап — подключить llama.cpp."
+                    status = "Модель импортирована. Можно запускать локальный чат."
+                    edge?.close()
+                    edge = null
+                    chatSession = null
+                    messages.clear()
                 } catch (error: Exception) {
                     status = error.message ?: "Не удалось импортировать модель."
                 } finally {
                     busy = false
                 }
+            }
+        }
+    }
+
+    fun sendMessage() {
+        val question = userInput.trim()
+        if (question.isEmpty() || busy || !modelReady) return
+        userInput = ""
+        messages.add("Ты" to question)
+        busy = true
+        status = "Загружаю локальную модель…"
+        scope.launch {
+            try {
+                val reply = withContext(Dispatchers.Default) {
+                    val activeEdge = edge ?: LLMEdge.create(context, scope).also { edge = it }
+                    val activeSession = chatSession ?: activeEdge.text.session(
+                        model = ModelSpec.localFile(modelFile),
+                        memory = ConversationWindow(maxTurns = 5, maxTokens = 2048, stripThinkTags = true),
+                        systemPrompt = buildString {
+                            append(trainerProfiles[trainerIndex].instructions)
+                            append(" Ты работаешь внутри приложения ChessLab. Отвечай по-русски. ")
+                            append("Ты языковая модель, а не шахматный движок: не выдумывай точные варианты и оценки. ")
+                            append("Если данных недостаточно, честно скажи об этом. ")
+                            if (currentFen.isNotBlank()) {
+                                append("Текущая позиция перед пользователем в FEN: ")
+                                append(currentFen)
+                                append(". Используй её как контекст, но не утверждай, что проверил легальность вариантов.")
+                            }
+                        },
+                        options = TextModelOptions(
+                            contextSize = 2048,
+                            numThreads = 4,
+                            generationThreads = 2,
+                            temperature = 0.7f,
+                            useVulkan = false
+                        )
+                    ).also {
+                        status = "Подготавливаю модель на устройстве…"
+                        it.prepare()
+                        chatSession = it
+                    }
+                    activeSession.reply(question, maxTokens = 180, batchSize = 4)
+                }
+                messages.add(trainerProfiles[trainerIndex].name to reply.trim())
+                status = "Ответ сгенерирован локально на устройстве."
+            } catch (error: Exception) {
+                messages.add("ChessLab" to (error.message ?: "Не удалось запустить локальную модель."))
+                status = "Ошибка локального ИИ. Проверь GGUF-файл и свободную память."
+            } finally {
+                busy = false
             }
         }
     }
@@ -116,37 +214,75 @@ private fun MiniAiScreen() {
             ) {
                 Text("ChessLab Mini AI", style = MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.Bold, color = Color.White)
-                Text("Локальная нейросеть · экспериментальная лаборатория",
-                    color = Color(0xFFB8C0CE))
+                Text("Локальная нейросеть · без облака и API", color = Color(0xFFB8C0CE))
                 Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF252A34))) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Этап 1 · импорт модели", fontWeight = FontWeight.Bold,
+                        Text("Модель GGUF", fontWeight = FontWeight.Bold,
                             style = MaterialTheme.typography.titleLarge)
-                        Text("Первый кандидат: Qwen2.5-1.5B-Instruct, GGUF Q4_K_M. Файл модели загружается отдельно и не встраивается в APK.")
+                        Text("Qwen2.5-1.5B-Instruct Q4_K_M. Модель хранится отдельно от APK.")
                         if (modelReady) {
-                            Text("Размер файла (байт): " + modelSize.toString(),
+                            Text("Файл найден · " + (modelSize / (1024 * 1024)).toString() + " МБ",
                                 color = Color(0xFF9ED6AE), fontWeight = FontWeight.SemiBold)
                         } else {
-                            Text("Ожидаемый размер выбранной сборки — примерно 1,12 ГБ.",
-                                color = Color(0xFFB8C0CE))
+                            Text("Ожидаемый размер — около 1,1 ГБ.", color = Color(0xFFB8C0CE))
                         }
                         Button(
                             onClick = { picker.launch(arrayOf("*/*")) },
                             enabled = !busy,
                             modifier = Modifier.fillMaxWidth()
-                        ) { Text(if (busy) "Импорт…" else "Выбрать GGUF-файл") }
-                        Text(status, color = if (modelReady) Color(0xFF9ED6AE) else Color(0xFFFFD18A))
+                        ) { Text(if (busy) "Подождите…" else "Выбрать GGUF-файл") }
                     }
                 }
                 Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF252A34))) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Что дальше", fontWeight = FontWeight.Bold,
+                        Text("Шахматный тренер", fontWeight = FontWeight.Bold,
                             style = MaterialTheme.typography.titleLarge)
-                        Text("2. Подключить Android runtime llama.cpp и загрузить модель в память.")
-                        Text("3. Добавить потоковый русский чат и проверить скорость, нагрев и расход памяти на Snapdragon 865.")
-                        Text("4. Передавать тренеру FEN и историю ходов. Шахматные оценки должен давать отдельный шахматный движок, а не языковая модель.")
-                        Text("Сейчас лаборатория умеет импортировать файл. Генерация ответов ещё не подключена.",
-                            color = Color(0xFFFFD18A), fontWeight = FontWeight.SemiBold)
+                        Row {
+                            OutlinedButton(onClick = { trainerMenu = true }, enabled = !busy) {
+                                Text(trainerProfiles[trainerIndex].name + " · сменить")
+                            }
+                            DropdownMenu(expanded = trainerMenu, onDismissRequest = { trainerMenu = false }) {
+                                trainerProfiles.forEachIndexed { index, profile ->
+                                    DropdownMenuItem(text = { Text(profile.name) }, onClick = {
+                                        trainerIndex = index
+                                        trainerMenu = false
+                                        chatSession = null
+                                    })
+                                }
+                            }
+                        }
+                        Text("Тренер получает FEN текущей позиции при открытии лаборатории. Точные шахматные расчёты пока не выполняет.",
+                            color = Color(0xFFB8C0CE))
+                        if (currentFen.isNotBlank()) {
+                            Text("Позиция передана из партии.", color = Color(0xFF9ED6AE))
+                        }
+                    }
+                }
+                Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF252A34))) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Диалог", fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.titleLarge)
+                        if (messages.isEmpty()) {
+                            Text("После импорта GGUF можно задать тренеру вопрос. Первый запуск модели может занять некоторое время.",
+                                color = Color(0xFFB8C0CE))
+                        }
+                        messages.forEach { (speaker, body) ->
+                            Text(speaker, color = Color(0xFF9DB7E8), fontWeight = FontWeight.Bold)
+                            Text(body, color = Color.White)
+                        }
+                        OutlinedTextField(
+                            value = userInput,
+                            onValueChange = { userInput = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            enabled = modelReady && !busy,
+                            label = { Text("Сообщение тренеру") }
+                        )
+                        Button(
+                            onClick = { sendMessage() },
+                            enabled = modelReady && !busy && userInput.isNotBlank(),
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text(if (busy) "Модель отвечает…" else "Отправить") }
+                        Text(status, color = if (status.startsWith("Ответ")) Color(0xFF9ED6AE) else Color(0xFFFFD18A))
                     }
                 }
                 OutlinedButton(onClick = { (context as? ComponentActivity)?.finish() },
