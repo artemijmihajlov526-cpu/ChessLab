@@ -64,9 +64,17 @@ export default {
     const contentLength = Number(request.headers.get("content-length") || "0");
     if (contentLength > 24000) return json({ error: "request_too_large" }, 413);
 
+    let rawBody;
+    try {
+      rawBody = await request.text();
+    } catch {
+      return json({ error: "invalid_body" }, 400);
+    }
+    if (rawBody.length > 24000) return json({ error: "request_too_large" }, 413);
+
     let body;
     try {
-      body = await request.json();
+      body = JSON.parse(rawBody);
     } catch {
       return json({ error: "invalid_json" }, 400);
     }
@@ -123,13 +131,19 @@ export default {
 
     if (!upstream.ok) {
       // Do not return upstream response bodies: they may contain provider diagnostics.
-      const status = upstream.status === 429 ? 429 : 502;
-      return json({
-        error: upstream.status === 429 ? "free_quota_or_rate_limit" : "provider_error",
-        message: upstream.status === 429
-          ? "Бесплатная квота или лимит запросов временно исчерпаны."
-          : "Qwen временно не ответил."
-      }, status);
+      if (upstream.status === 403) {
+        return json({
+          error: "free_quota_unavailable",
+          message: "Бесплатная квота недоступна или исчерпана. Платный режим не включается."
+        }, 403);
+      }
+      if (upstream.status === 429) {
+        return json({
+          error: "rate_limit",
+          message: "Лимит запросов Qwen временно исчерпан. Попробуй позже."
+        }, 429);
+      }
+      return json({ error: "provider_error", message: "Qwen временно не ответил." }, 502);
     }
 
     let result;
