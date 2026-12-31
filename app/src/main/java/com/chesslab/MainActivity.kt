@@ -11,6 +11,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -69,6 +71,8 @@ private fun ChessLabScreen() {
     var gameOver by remember { mutableStateOf(false) }
     var pendingPromotion by remember { mutableStateOf<List<Move>>(emptyList()) }
     var moves by remember { mutableStateOf(listOf<String>()) }
+    var computerThinking by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     var trainerIndex by remember { mutableIntStateOf(5) }
     var trainerMenu by remember { mutableStateOf(false) }
     val trainer = trainers[trainerIndex]
@@ -92,6 +96,29 @@ private fun ChessLabScreen() {
                 board.isDraw -> "Ничья. Партия завершена."
                 board.isKingAttacked -> "Шах"
                 else -> "Ход принят"
+            }
+            if (!gameOver && board.getSideToMove() == Side.BLACK) {
+                computerThinking = true
+                message = "Тренер думает…"
+                scope.launch {
+                    delay(450)
+                    val replies = board.legalMoves()
+                    if (replies.isNotEmpty() && !gameOver) {
+                        val reply = replies.random()
+                        if (board.doMove(reply, true)) {
+                            moves = moves + reply.toString()
+                            refresh++
+                            gameOver = board.isMated || board.isDraw
+                            message = when {
+                                board.isMated -> "Мат! Партия завершена."
+                                board.isDraw -> "Ничья. Партия завершена."
+                                board.isKingAttacked -> "Тренер объявил шах."
+                                else -> "Ход тренера: $reply"
+                            }
+                        }
+                    }
+                    computerThinking = false
+                }
             }
         } else {
             message = "Движок отклонил ход"
@@ -212,6 +239,8 @@ private fun ChessLabScreen() {
                                     .clickable {
                                         if (gameOver) {
                                             message = "Партия завершена. Начни новую игру."
+                                        } else if (computerThinking || board.getSideToMove() != Side.WHITE) {
+                                            message = "Сейчас ход тренера."
                                         } else {
                                         val pieceSide = when {
                                             piece.name.startsWith("WHITE") -> Side.WHITE
@@ -260,8 +289,13 @@ private fun ChessLabScreen() {
                         message = "Новая партия"
                     }) { Text("Новая партия") }
                     OutlinedButton(onClick = {
-                        if (moves.isNotEmpty() && board.undoMove() != null) {
-                            moves = moves.dropLast(1)
+                        if (moves.isNotEmpty() && !computerThinking && board.undoMove() != null) {
+                            var removed = 1
+                            if (board.getSideToMove() == Side.BLACK && moves.size >= 2) {
+                                board.undoMove()
+                                removed++
+                            }
+                            moves = moves.dropLast(removed)
                             gameOver = board.isMated || board.isDraw
                             pendingPromotion = emptyList()
                             selected = null
