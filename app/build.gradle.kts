@@ -27,6 +27,6 @@ dependencies {
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.compose.material3:material3")
     implementation("com.github.bhlangonijr:chesslib:1.3.4")
-    implementation("io.github.aatricks:llmedge:0.3.9")
+    implementation("io.github.aatricks:llmedge:0.4.7.2")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
