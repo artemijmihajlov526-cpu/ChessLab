@@ -3,6 +3,7 @@ package com.chesslab
 import android.net.Uri
 import android.os.Bundle
 import android.provider.OpenableColumns
+import android.os.StatFs
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -30,6 +31,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -80,11 +82,11 @@ private fun MiniAiScreen(currentFen: String) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val modelFile = remember { File(context.filesDir, "models/qwen2.5-1.5b-instruct-q4_k_m.gguf") }
-    var modelReady by remember { mutableStateOf(modelFile.exists() && modelFile.length() > 100_000_000L) }
+    var modelReady by remember { mutableStateOf(modelFile.exists() && modelFile.length() > 1_000_000_000L) }
     var modelSize by remember { mutableStateOf(if (modelReady) modelFile.length() else 0L) }
     var busy by remember { mutableStateOf(false) }
     var status by remember {
-        mutableStateOf(if (modelReady) "Файл модели найден. Движок готовится при первом сообщении." else "Модель ещё не импортирована.")
+        mutableStateOf(if (modelReady) "Встроенная модель найдена. Движок подготовится при первом сообщении." else "Подготавливаю встроенную модель…")
     }
     var edge by remember { mutableStateOf<LLMEdge?>(null) }
     var chatSession by remember { mutableStateOf<ChatSession?>(null) }
@@ -97,6 +99,47 @@ private fun MiniAiScreen(currentFen: String) {
     DisposableEffect(Unit) {
         onDispose {
             runCatching { latestEdge.value?.close() }
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        if (!modelReady) {
+            busy = true
+            status = "Извлекаю встроенную модель из APK…"
+            try {
+                val copiedSize = withContext(Dispatchers.IO) {
+                    val available = StatFs(context.filesDir.absolutePath).availableBytes
+                    require(available >= 1_300_000_000L) {
+                        "Для распаковки встроенной модели нужно примерно 1,3 ГБ свободного места. Освободи место и перезапусти лабораторию."
+                    }
+                    val parent = modelFile.parentFile ?: error("Не удалось открыть папку моделей.")
+                    if (!parent.exists() && !parent.mkdirs()) error("Не удалось создать папку моделей.")
+                    val temporary = File(parent, "bundled-model.tmp")
+                    context.assets.open("qwen2.5-1.5b-instruct-q4_k_m.gguf").use { input ->
+                        temporary.outputStream().buffered().use { output -> input.copyTo(output) }
+                    }
+                    require(temporary.length() > 1_000_000_000L) { "Встроенная модель повреждена или неполная." }
+                    temporary.inputStream().use { input ->
+                        val magic = ByteArray(4)
+                        require(input.read(magic) == 4 && String(magic, Charsets.US_ASCII) == "GGUF") {
+                            "Встроенный файл не прошёл проверку формата GGUF."
+                        }
+                    }
+                    if (modelFile.exists()) modelFile.delete()
+                    if (!temporary.renameTo(modelFile)) {
+                        temporary.copyTo(modelFile, overwrite = true)
+                        temporary.delete()
+                    }
+                    modelFile.length()
+                }
+                modelSize = copiedSize
+                modelReady = true
+                status = "Встроенная модель готова. Можно запускать локальный чат."
+            } catch (error: Exception) {
+                status = error.message ?: "Не удалось подготовить встроенную модель."
+            } finally {
+                busy = false
+            }
         }
     }
 
@@ -219,18 +262,18 @@ private fun MiniAiScreen(currentFen: String) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Модель GGUF", fontWeight = FontWeight.Bold,
                             style = MaterialTheme.typography.titleLarge)
-                        Text("Qwen2.5-1.5B-Instruct Q4_K_M. Модель хранится отдельно от APK.")
+                        Text("Qwen2.5-1.5B-Instruct Q4_K_M уже включена в APK. При первом открытии она распаковывается в память приложения; интернет не нужен.")
                         if (modelReady) {
                             Text("Файл найден · " + (modelSize / (1024 * 1024)).toString() + " МБ",
                                 color = Color(0xFF9ED6AE), fontWeight = FontWeight.SemiBold)
                         } else {
-                            Text("Ожидаемый размер — около 1,1 ГБ.", color = Color(0xFFB8C0CE))
+                            Text("Извлечение модели из APK…", color = Color(0xFFB8C0CE))
                         }
                         Button(
                             onClick = { picker.launch(arrayOf("*/*")) },
                             enabled = !busy,
                             modifier = Modifier.fillMaxWidth()
-                        ) { Text(if (busy) "Подождите…" else "Выбрать GGUF-файл") }
+                        ) { Text(if (busy) "Подождите…" else "Заменить модель вручную") }
                     }
                 }
                 Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF252A34))) {
