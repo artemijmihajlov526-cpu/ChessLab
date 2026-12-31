@@ -9,6 +9,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -47,6 +48,9 @@ internal fun TrainerChat(
     }
     val draft = remember(trainerName) { mutableStateOf("") }
     val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    var isSending by remember(trainerName) { mutableStateOf(false) }
+    var chatStatus by remember(trainerName) { mutableStateOf(if (BuildConfig.QWEN_PROXY_URL.isBlank()) "Облачный ИИ пока не настроен." else "Подключение к Qwen") }
 
     LaunchedEffect(lines.size) {
         if (lines.isNotEmpty()) listState.animateScrollToItem(lines.lastIndex)
@@ -82,12 +86,35 @@ internal fun TrainerChat(
 
     fun sendMessage() {
         val question = draft.value.trim()
-        if (question.isNotEmpty()) {
-            lines.add(ChatLine("Игрок", question.take(1200)))
-            val reply = if (ChatSafety.isAllowed(question)) answer(question) else ChatSafety.BLOCKED_MESSAGE
-            lines.add(ChatLine(trainerName,
-                if (ChatSafety.isAllowed(reply)) reply else ChatSafety.BLOCKED_MESSAGE))
-            draft.value = ""
+        if (question.isBlank() || isSending) return
+        lines.add(ChatLine("Игрок", question.take(1200)))
+        draft.value = ""
+        if (!ChatSafety.isAllowed(question)) {
+            lines.add(ChatLine(trainerName, ChatSafety.BLOCKED_MESSAGE))
+            return
+        }
+        if (BuildConfig.QWEN_PROXY_URL.isBlank() || BuildConfig.APP_ACCESS_TOKEN.isBlank()) {
+            lines.add(ChatLine(trainerName, answer(question)))
+            chatStatus = "Демонстрационный режим · облачный ИИ не настроен"
+            return
+        }
+        val history = lines.takeLast(8).map { line ->
+            (if (line.author == "Игрок") "user" else "assistant") to line.text
+        }
+        isSending = true
+        chatStatus = "Qwen думает…"
+        scope.launch {
+            try {
+                val reply = QwenChatClient.send(trainerName, fen, moveHistory, history)
+                lines.add(ChatLine(trainerName, if (ChatSafety.isAllowed(reply.take(1200))) reply.take(1200) else ChatSafety.BLOCKED_MESSAGE))
+                chatStatus = "Подключено · Qwen"
+            } catch (error: Exception) {
+                val reason = error.message ?: "попробуй позже"
+                lines.add(ChatLine(trainerName, "Не удалось получить ответ: $reason"))
+                chatStatus = "Нет соединения · можно продолжить офлайн"
+            } finally {
+                isSending = false
+            }
         }
     }
 
@@ -174,16 +201,15 @@ internal fun TrainerChat(
                 )
                 Button(
                     onClick = { sendMessage() },
-                    enabled = draft.value.isNotBlank(),
+                    enabled = draft.value.isNotBlank() && !isSending,
                     modifier = Modifier.padding(bottom = 4.dp),
                     shape = RoundedCornerShape(16.dp)
-                ) { Text("➤") }
+                ) {
+                    if (isSending) CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                    else Text("➤")
+                }
             }
-            Text(
-                "Чат работает в демонстрационном режиме: облачная нейросеть пока не подключена.",
-                style = MaterialTheme.typography.labelSmall,
-                color = Color.LightGray
-            )
+            Text(chatStatus, style = MaterialTheme.typography.labelSmall, color = Color.LightGray)
         }
     }
 }

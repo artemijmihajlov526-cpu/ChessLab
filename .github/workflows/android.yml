@@ -1,8 +1,10 @@
 name: Build ChessLab APK
 on:
   workflow_dispatch:
-  push:
+  pull_request:
     branches: [ "main" ]
+  push:
+    branches: [ "main", "feature/0.8.0-cloudflare-proxy" ]
 jobs:
   build:
     runs-on: ubuntu-latest
