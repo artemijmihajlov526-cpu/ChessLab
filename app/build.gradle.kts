@@ -14,6 +14,7 @@ android {
         versionName = "0.8.0"
     }
     buildFeatures { compose = true }
+    androidResources { noCompress += "gguf" }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
