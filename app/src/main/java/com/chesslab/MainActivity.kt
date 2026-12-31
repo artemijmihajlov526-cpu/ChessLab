@@ -283,6 +283,7 @@ private fun ChessLabScreen() {
                         board.loadFromFen(Board().fen)
                         moves = emptyList()
                         gameOver = false
+                        computerThinking = false
                         pendingPromotion = emptyList()
                         selected = null
                         refresh++
