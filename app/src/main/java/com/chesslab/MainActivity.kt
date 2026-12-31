@@ -1,10 +1,13 @@
 package com.chesslab
 
 import android.content.Intent
+import android.net.Uri
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -13,8 +16,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -83,6 +88,55 @@ private fun ChessLabScreen() {
     var trainerMenu by remember { mutableStateOf(false) }
     val trainer = trainers[trainerIndex]
     val context = LocalContext.current
+    var pendingPgnExport by remember { mutableStateOf("") }
+    val pgnImportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            scope.launch {
+                try {
+                    val imported = withContext(Dispatchers.IO) {
+                        val pgnText = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                            ?: error("Не удалось прочитать PGN-файл.")
+                        PgnCodec.importSingleGame(pgnText)
+                    }
+                    board.loadFromFen(imported.startFen)
+                    imported.movesUci.forEach { uci ->
+                        check(board.doMove(Move(uci, board.getSideToMove()), true)) {
+                            "Не удалось восстановить ход $uci."
+                        }
+                    }
+                    moves = imported.movesUci
+                    gameOver = board.isMated || board.isDraw
+                    computerThinking = false
+                    pendingPromotion = emptyList()
+                    selected = null
+                    refresh++
+                    message = "Импортирована партия: ${imported.white} — ${imported.black} · ${moves.size} полуходов"
+                } catch (error: Exception) {
+                    message = error.message ?: "Не удалось импортировать PGN."
+                }
+            }
+        }
+    }
+    val pgnExportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/x-chess-pgn")
+    ) { uri: Uri? ->
+        if (uri != null) {
+            scope.launch {
+                try {
+                    withContext(Dispatchers.IO) {
+                        context.contentResolver.openOutputStream(uri)?.use { output ->
+                            output.write(pendingPgnExport.toByteArray(Charsets.UTF_8))
+                        } ?: error("Не удалось сохранить PGN-файл.")
+                    }
+                    message = "PGN сохранён."
+                } catch (error: Exception) {
+                    message = error.message ?: "Не удалось сохранить PGN."
+                }
+            }
+        }
+    }
     val ratingPrefs = remember { context.getSharedPreferences("trainer_ratings", android.content.Context.MODE_PRIVATE) }
     val trainerRatings = remember {
         mutableStateListOf<Int>().apply {
@@ -297,6 +351,25 @@ private fun ChessLabScreen() {
                 }
 
                 Spacer(Modifier.height(12.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        modifier = Modifier.weight(1f),
+                        enabled = !computerThinking,
+                        onClick = { pgnImportLauncher.launch(arrayOf("application/x-chess-pgn", "text/plain", "*/*")) }
+                    ) { Text("Импорт PGN") }
+                    OutlinedButton(
+                        modifier = Modifier.weight(1f),
+                        enabled = !computerThinking,
+                        onClick = {
+                            pendingPgnExport = PgnCodec.exportGame(moves)
+                            pgnExportLauncher.launch("chesslab-game.pgn")
+                        }
+                    ) { Text("Экспорт PGN") }
+                }
+
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(enabled = !computerThinking, onClick = {
                         board.loadFromFen(Board().fen)
