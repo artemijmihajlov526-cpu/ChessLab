@@ -8,10 +8,10 @@ android {
     compileSdk = 35
     defaultConfig {
         applicationId = "com.chesslab"
-        minSdk = 23
+        minSdk = 30
         targetSdk = 35
-        versionCode = 5
-        versionName = "0.7.0"
+        versionCode = 6
+        versionName = "0.8.0"
     }
     buildFeatures { compose = true }
     compileOptions {
@@ -27,5 +27,6 @@ dependencies {
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.compose.material3:material3")
     implementation("com.github.bhlangonijr:chesslib:1.3.4")
+    implementation("io.github.aatricks:llmedge:0.3.9")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
