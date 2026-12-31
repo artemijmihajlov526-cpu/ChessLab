@@ -231,7 +231,10 @@ private fun ChessLabScreen() {
                 Text("Твой шахматный тренажёр", color = Color.LightGray)
                 Spacer(Modifier.height(8.dp))
                 OutlinedButton(onClick = {
-                    context.startActivity(Intent(context, MiniAiActivity::class.java))
+                    context.startActivity(
+                        Intent(context, MiniAiActivity::class.java)
+                            .putExtra(MiniAiActivity.EXTRA_FEN, board.fen)
+                    )
                 }) { Text("Mini AI · лаборатория") }
                 Spacer(Modifier.height(12.dp))
 
