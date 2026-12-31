@@ -237,8 +237,8 @@ private fun ChessLabScreen() {
                                 modifier = Modifier.weight(1f).aspectRatio(1f)
                                     .background(
                                         if (isSelected) trainer.primary
-                                        else if (isLight) trainer.lightSquare
-                                        else trainer.darkSquare
+                                        else if (isLight) Color(0xFFF2F2F2)
+                                        else Color(0xFF242424)
                                     )
                                     .clickable {
                                         if (gameOver) {
