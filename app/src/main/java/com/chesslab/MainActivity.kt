@@ -67,6 +67,7 @@ private fun ChessLabScreen() {
     var selected by remember { mutableStateOf<Square?>(null) }
     var message by remember { mutableStateOf("Белые начинают") }
     var gameOver by remember { mutableStateOf(false) }
+    var pendingPromotion by remember { mutableStateOf<List<Move>>(emptyList()) }
     var moves by remember { mutableStateOf(listOf<String>()) }
     var trainerIndex by remember { mutableIntStateOf(5) }
     var trainerMenu by remember { mutableStateOf(false) }
@@ -81,18 +82,8 @@ private fun ChessLabScreen() {
         }
     }
 
-    fun play(from: Square, to: Square) {
-        if (gameOver) {
-            message = "Партия завершена. Начни новую игру."
-            selected = null
-            return
-        }
-        val move = Move(from, to)
-        val targetPiece = board.getPiece(to)
-        if (targetPiece == Piece.WHITE_KING || targetPiece == Piece.BLACK_KING) {
-            message = "Короля не берут: шахматная партия заканчивается матом."
-        } else if (board.isMoveLegal(move, true)) {
-            board.doMove(move)
+    fun finishMove(move: Move) {
+        if (board.doMove(move, true)) {
             moves = moves + move.toString()
             refresh++
             gameOver = board.isMated || board.isDraw
@@ -103,9 +94,33 @@ private fun ChessLabScreen() {
                 else -> "Ход принят"
             }
         } else {
-            message = "Нелегальный ход"
+            message = "Движок отклонил ход"
         }
         selected = null
+        pendingPromotion = emptyList()
+    }
+
+    fun play(from: Square, to: Square) {
+        if (gameOver) {
+            message = "Партия завершена. Начни новую игру."
+            selected = null
+            return
+        }
+        val legalCandidates = board.legalMoves().filter {
+            it.from == from && it.to == to
+        }
+        when {
+            legalCandidates.isEmpty() -> {
+                message = "Нелегальный ход"
+                selected = null
+            }
+            legalCandidates.size > 1 -> {
+                pendingPromotion = legalCandidates
+                selected = null
+                message = "Выбери фигуру для превращения"
+            }
+            else -> finishMove(legalCandidates.first())
+        }
     }
 
     MaterialTheme(
@@ -195,6 +210,9 @@ private fun ChessLabScreen() {
                                         else trainer.darkSquare
                                     )
                                     .clickable {
+                                        if (gameOver) {
+                                            message = "Партия завершена. Начни новую игру."
+                                        } else {
                                         val pieceSide = when {
                                             piece.name.startsWith("WHITE") -> Side.WHITE
                                             piece.name.startsWith("BLACK") -> Side.BLACK
@@ -214,6 +232,7 @@ private fun ChessLabScreen() {
                                             } else {
                                                 play(from, square)
                                             }
+                                        }
                                         }
                                     },
                                 contentAlignment = Alignment.Center
@@ -235,6 +254,7 @@ private fun ChessLabScreen() {
                         board.loadFromFen(Board().fen)
                         moves = emptyList()
                         gameOver = false
+                        pendingPromotion = emptyList()
                         selected = null
                         refresh++
                         message = "Новая партия"
@@ -243,6 +263,7 @@ private fun ChessLabScreen() {
                         if (moves.isNotEmpty() && board.undoMove() != null) {
                             moves = moves.dropLast(1)
                             gameOver = board.isMated || board.isDraw
+                            pendingPromotion = emptyList()
                             selected = null
                             refresh++
                             message = "Ход отменён"
@@ -253,6 +274,29 @@ private fun ChessLabScreen() {
                 }
 
                 Spacer(Modifier.height(12.dp))
+                if (pendingPromotion.isNotEmpty()) {
+                    AlertDialog(
+                        onDismissRequest = { pendingPromotion = emptyList() },
+                        title = { Text("Превращение пешки") },
+                        text = {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                pendingPromotion.forEach { candidate ->
+                                    TextButton(onClick = { finishMove(candidate) }) {
+                                        Text(pieceSymbol(candidate.promotion),
+                                            style = MaterialTheme.typography.headlineMedium)
+                                    }
+                                }
+                            }
+                        },
+                        confirmButton = {},
+                        dismissButton = {
+                            TextButton(onClick = { pendingPromotion = emptyList() }) {
+                                Text("Отмена")
+                            }
+                        }
+                    )
+                }
+
                 Text("История ходов", color = Color.White, fontWeight = FontWeight.Bold)
                 Text(if (moves.isEmpty()) "Пока ходов нет" else moves.chunked(2)
                     .mapIndexed { index, pair -> "${index + 1}. " + pair.joinToString(" ") }
